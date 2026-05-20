@@ -34,7 +34,7 @@ agent-loop -w ~/Nextcloud/.../CSP
 Each workflow is a Python module in `tui/workflows/`. Pick via F3.
 
 - **writer-editor** — researcher drafts → writer rewrites for voice → researcher factchecks → moderator. One round.
-- **writer-editor-iter** — research → (write → review) × N. Reviewer decides approve / request_changes per iteration. Loops up to N (default 3) iterations, then moderator.
+- **writer-editor-iter** — research → (write → review) × N. The writer always does N passes. Reviewer gives concrete feedback after each pass; the next pass acts on it. Reviewer does NOT short-circuit the loop — set N=3 and you get 3 passes, period. Moderator wraps up. Set N via the F3 picker.
 - **solo** — single agent, single call. Reads workspace, writes draft.md. Fastest path.
 
 To add a workflow: drop a `.py` file in `tui/workflows/` exporting `METADATA` and `run`. Update `tui/workflows/__init__.py` to register it. Restart `agent-loop`.

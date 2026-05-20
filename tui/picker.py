@@ -205,11 +205,31 @@ class WorkflowPicker(ModalScreen[dict | None]):
                         btn = RadioButton(label, value=(name == self.current_workflow))
                         btn.workflow_name = name
                         yield btn
-            yield Static("Max iterations (only used by iterating workflows):", classes="picker-section")
-            yield Input(value=str(self.current_max_iter), id="max-iter-input")
+            with Vertical(id="iter-section"):
+                yield Static("Iterations (writer + reviewer passes before pinging you):", classes="picker-section")
+                yield Input(value=str(self.current_max_iter), id="max-iter-input")
             with Horizontal(classes="picker-buttons"):
                 yield Button("Cancel", id="cancel")
                 yield Button("Apply", id="apply", variant="primary")
+
+    def on_mount(self) -> None:
+        self._update_iter_visibility(self.current_workflow)
+
+    def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
+        if event.radio_set.id != "workflow-set":
+            return
+        pressed = event.pressed
+        if pressed is not None and hasattr(pressed, "workflow_name"):
+            self._update_iter_visibility(pressed.workflow_name)
+
+    def _update_iter_visibility(self, workflow_name: str) -> None:
+        wf = WORKFLOWS.get(workflow_name, {})
+        supports = bool(wf.get("supports_iterations"))
+        try:
+            section = self.query_one("#iter-section", Vertical)
+            section.display = supports
+        except Exception:
+            pass
 
     def action_cancel(self) -> None:
         self.dismiss(None)

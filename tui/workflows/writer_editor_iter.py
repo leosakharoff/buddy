@@ -22,7 +22,7 @@ from ..library import Persona
 
 METADATA = {
     "name": "writer-editor-iter",
-    "description": "Research → (write → review)×N. Reviewer requests changes; loop until approve or max_iterations.",
+    "description": "Research → (write → review)×N. Reviewer gives feedback each pass; writer revises. Always does N passes.",
     "required_roles": ["researcher", "writer", "reviewer", "moderator"],
     "supports_iterations": True,
     "default_max_iterations": 3,
@@ -117,17 +117,18 @@ def _review_task(
         f"- {session_dir}/draft.md (the writer's latest)\n"
         f"- {session_dir}/handoffs/{last_a1_hn:03d}_A1.json (researcher load_bearing)\n"
         f"- {session_dir}/handoffs/{rewrite_hn:03d}_A2.json (writer's notes)\n\n"
-        f"Iteration {iteration} of max {max_iterations}. Decide: approve or request_changes.\n\n"
+        f"Pass {iteration} of {max_iterations}. You are NOT deciding when to stop — the workflow always runs the full {max_iterations} passes. "
+        "Your job is concrete feedback for the next pass (or final notes if this is the last pass).\n\n"
         f"Write your handoff to {session_dir}/handoffs/{out_hn:03d}_REVIEW.json:\n\n"
         '{\n'
         '  "from": "REVIEW",\n'
-        '  "status": "approve" | "request_changes",\n'
+        '  "status": "looks_good" | "needs_minor_polish" | "needs_major_revision",\n'
         '  "iteration": ' f"{iteration}" ',\n'
         '  "feedback": ["concrete item 1", "concrete item 2"],\n'
         '  "rationale": "one sentence"\n'
         '}\n\n'
-        "Do not output the JSON in your reply. Write it to the file. "
-        "Approve only when the draft genuinely meets the bar. Be honest."
+        "status is informational only — it tells the human how this pass landed. Be honest. "
+        "Do not output the JSON in your reply. Write it to the file."
     )
 
 
@@ -160,7 +161,7 @@ async def run(
     last_handoff = int(state.get("last_handoff_num", 0))
     round_num = int(state.get("round", 0)) + 1
 
-    yield SystemMsg(text=f"round {round_num}  ·  workflow: writer-editor-iter  ·  max iterations: {max_iterations}")
+    yield SystemMsg(text=f"round {round_num}  ·  workflow: writer-editor-iter  ·  iterations: {max_iterations}")
     yield SystemMsg(text=(
         f"agents: researcher={researcher.name}  ·  writer={writer.name}  ·  "
         f"reviewer={reviewer.name}  ·  moderator={moderator.name}"
@@ -195,20 +196,19 @@ async def run(
         yield Done(session_dir=session_dir, verdict="STUCK: missing draft")
         return
 
-    # ---- Iteration loop: writer → reviewer -------------------------------
+    # ---- Iteration loop: writer → reviewer (always exactly N passes) -----
+    # iterations is a target, not a cap. Reviewer is formative only — it
+    # gives feedback that the next iteration's writer acts on. No early exit.
     last_a1_hn = draft_hn
     last_review_hn: int | None = None
     next_hn = draft_hn + 1
-    iteration = 0
-    approved = False
+    last_review_status: str | None = None
 
-    while iteration < max_iterations:
-        iteration += 1
-
+    for iteration in range(1, max_iterations + 1):
         # writer rewrite
         rewrite_hn = next_hn
         next_hn += 1
-        yield PhaseStart(label=f"A2 ({writer.name}) rewrites — iteration {iteration}/{max_iterations}")
+        yield PhaseStart(label=f"A2 ({writer.name}) rewrites — pass {iteration}/{max_iterations}")
         async for ev in run_codex(
             agent_label="A2",
             session_id=None,
@@ -219,17 +219,17 @@ async def run(
             image_paths=image_paths if iteration == 1 else None,
         ):
             yield ev
-        yield PhaseEnd(label=f"A2 rewrites iter {iteration}")
+        yield PhaseEnd(label=f"A2 rewrites pass {iteration}")
 
         if not (session_dir / "handoffs" / f"{rewrite_hn:03d}_A2.json").exists():
-            yield SystemMsg(text=f"!!! A2 did not write handoff at iteration {iteration} — aborting")
-            yield Done(session_dir=session_dir, verdict=f"STUCK: missing rewrite iter {iteration}")
+            yield SystemMsg(text=f"!!! A2 did not write handoff at pass {iteration} — aborting")
+            yield Done(session_dir=session_dir, verdict=f"STUCK: missing rewrite pass {iteration}")
             return
 
-        # reviewer
+        # reviewer — always runs. Feedback informs the next pass.
         review_hn = next_hn
         next_hn += 1
-        yield PhaseStart(label=f"REVIEW ({reviewer.name}) — iteration {iteration}/{max_iterations}")
+        yield PhaseStart(label=f"REVIEW ({reviewer.name}) — pass {iteration}/{max_iterations}")
         async for ev in run_claude_streaming(
             agent_label="REVIEW",
             session_id=reviewer_sid,
@@ -239,32 +239,27 @@ async def run(
             workspace=workspace,
         ):
             yield ev
-        yield PhaseEnd(label=f"REVIEW iter {iteration}")
+        yield PhaseEnd(label=f"REVIEW pass {iteration}")
         reviewer_is_first = False
 
         review_file = session_dir / "handoffs" / f"{review_hn:03d}_REVIEW.json"
         if not review_file.exists():
-            yield SystemMsg(text=f"!!! reviewer did not write handoff at iteration {iteration} — aborting")
-            yield Done(session_dir=session_dir, verdict=f"STUCK: missing review iter {iteration}")
+            yield SystemMsg(text=f"!!! reviewer did not write handoff at pass {iteration} — aborting")
+            yield Done(session_dir=session_dir, verdict=f"STUCK: missing review pass {iteration}")
             return
 
         try:
             review_data = json.loads(review_file.read_text())
-            status = (review_data.get("status") or "").lower()
+            last_review_status = (review_data.get("status") or "").lower() or None
         except (json.JSONDecodeError, OSError):
-            status = "unknown"
+            last_review_status = None
 
         last_review_hn = review_hn
 
-        if status == "approve":
-            yield SystemMsg(text=f"Reviewer approved at iteration {iteration}.")
-            approved = True
-            break
-        elif iteration >= max_iterations:
-            yield SystemMsg(text=f"Hit max iterations ({max_iterations}). Reviewer last said: {status}.")
-            break
+        if iteration < max_iterations:
+            yield SystemMsg(text=f"Reviewer feedback recorded ({last_review_status or 'noted'}); writer will revise in next pass.")
         else:
-            yield SystemMsg(text=f"Reviewer requested changes; next iteration follows.")
+            yield SystemMsg(text=f"All {max_iterations} passes complete. Final reviewer note: {last_review_status or 'noted'}.")
 
     # ---- Final moderator pass --------------------------------------------
     yield PhaseStart(label=f"Moderator ({moderator.name})")
@@ -286,8 +281,8 @@ async def run(
             "reviewer_session_id": reviewer_sid,
             "last_handoff_num": next_hn - 1,
             "round": round_num,
-            "iterations_used": iteration,
-            "approved_at_iteration": iteration if approved else None,
+            "iterations_done": max_iterations,
+            "last_review_status": last_review_status,
             "status": "round_done",
             "verdict": verdict,
         })
