@@ -1,0 +1,7 @@
+/* Paint a dark background on <html> before Material's CSS/JS settles,
+   to eliminate the light->dark flash on initial load for dark-mode users. */
+@media (prefers-color-scheme: dark) {
+  html {
+    background-color: #1f2129;
+  }
+}
