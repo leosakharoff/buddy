@@ -76,6 +76,7 @@ CONFIG_DIR = Path.home() / ".config" / "agent-loop"
 ACTIVE_FILE = CONFIG_DIR / "active.json"
 
 DEFAULT_PERSONAS = {
+    "buddy": "buddy",
     "researcher": "researcher",
     "writer": "writer",
     "reviewer": "reviewer",
@@ -85,7 +86,7 @@ DEFAULT_PERSONAS = {
 }
 
 DEFAULT_CONFIG = {
-    "workflow": "writer-editor",
+    "workflow": "chat",
     "max_iterations": 3,
     "personas": dict(DEFAULT_PERSONAS),
 }

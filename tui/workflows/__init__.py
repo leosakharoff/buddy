@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import code_iter, solo, writer_editor, writer_editor_iter
+from . import chat, code_iter, solo, writer_editor, writer_editor_iter
 
 
 WORKFLOWS: dict[str, dict[str, Any]] = {
+    chat.METADATA["name"]: {**chat.METADATA, "run": chat.run},
     writer_editor.METADATA["name"]: {**writer_editor.METADATA, "run": writer_editor.run},
     writer_editor_iter.METADATA["name"]: {**writer_editor_iter.METADATA, "run": writer_editor_iter.run},
     code_iter.METADATA["name"]: {**code_iter.METADATA, "run": code_iter.run},
@@ -29,4 +30,4 @@ def get_workflow(name: str) -> dict[str, Any] | None:
     return WORKFLOWS.get(name)
 
 
-DEFAULT_WORKFLOW = "writer-editor"
+DEFAULT_WORKFLOW = "chat"

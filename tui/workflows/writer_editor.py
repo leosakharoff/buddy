@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import AsyncIterator
 
-from ..agents import run_claude_streaming, run_codex, run_moderator
+from ..agents import run_claude_streaming, run_moderator
 from ..events import Done, Event, PhaseEnd, PhaseStart, SystemMsg, Verdict
 from ..library import Persona
 
@@ -116,6 +116,8 @@ async def run(
     state = dict(session_state or {})
     a1_sid = state.get("a1_session_id") or str(uuid.uuid4())
     a1_is_first = "a1_session_id" not in state
+    a2_sid = state.get("a2_session_id") or str(uuid.uuid4())
+    a2_is_first = "a2_session_id" not in state
     last_handoff = int(state.get("last_handoff_num", 0))
     round_num = int(state.get("round", 0)) + 1
 
@@ -127,7 +129,7 @@ async def run(
         yield SystemMsg(text=f"feedback for this round: {feedback[:120]}{'…' if len(feedback) > 120 else ''}")
     yield SystemMsg(text="")
 
-    # Image preamble — Claude's Read tool views images; passed via -i for codex
+    # Image preamble — Claude's Read tool views images directly.
     image_preamble = ""
     if image_paths:
         lines = ["Attached images (use Read on each before drafting):"]
@@ -156,15 +158,14 @@ async def run(
 
     # ---- Phase 2: A2 rewrites ---------------------------------------------
     rewrite_hn = draft_hn + 1
-    yield PhaseStart(label=f"A2 ({writer.name}) rewrites")
-    async for ev in run_codex(
+    yield PhaseStart(label=f"A2 ({writer.name}) rewrites" + (" [continuing]" if not a2_is_first else ""))
+    async for ev in run_claude_streaming(
         agent_label="A2",
-        session_id=None,  # codex sessions reset each round in v0
+        session_id=a2_sid,
+        is_first=a2_is_first,
         system_prompt=writer.body,
-        user_msg=_rewrite_task(workspace, session_dir, draft_hn, rewrite_hn, feedback),
+        user_msg=image_preamble + _rewrite_task(workspace, session_dir, draft_hn, rewrite_hn, feedback),
         workspace=workspace,
-        session_dir=session_dir,
-        image_paths=image_paths,
     ):
         yield ev
     yield PhaseEnd(label="A2 rewrites")
@@ -210,6 +211,7 @@ async def run(
         cur.update({
             "workflow": "writer-editor",
             "a1_session_id": a1_sid,
+            "a2_session_id": a2_sid,
             "last_handoff_num": factcheck_hn,
             "round": round_num,
             "status": "round_done",

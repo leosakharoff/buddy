@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from typing import AsyncIterator
 
-from ..agents import run_claude_streaming, run_codex, run_moderator
+from ..agents import run_claude_streaming, run_moderator
 from ..events import Done, Event, PhaseEnd, PhaseStart, SystemMsg, Verdict
 from ..library import Persona
 
@@ -156,6 +156,8 @@ async def run(
     state = dict(session_state or {})
     a1_sid = state.get("a1_session_id") or str(uuid.uuid4())
     a1_is_first = "a1_session_id" not in state
+    a2_sid = state.get("a2_session_id") or str(uuid.uuid4())
+    a2_is_first = "a2_session_id" not in state
     reviewer_sid = state.get("reviewer_session_id") or str(uuid.uuid4())
     reviewer_is_first = "reviewer_session_id" not in state
     last_handoff = int(state.get("last_handoff_num", 0))
@@ -208,17 +210,26 @@ async def run(
         # writer rewrite
         rewrite_hn = next_hn
         next_hn += 1
+        # Image preamble only on iteration 1 (and only if first time we've seen A2)
+        a2_image_preamble = ""
+        if image_paths and iteration == 1:
+            lines = ["Attached images (use Read on each before rewriting):"]
+            for p in image_paths:
+                lines.append(f"  - {p}")
+            a2_image_preamble = "\n".join(lines) + "\n\n"
+        a2_is_first_now = a2_is_first and iteration == 1
         yield PhaseStart(label=f"A2 ({writer.name}) rewrites — pass {iteration}/{max_iterations}")
-        async for ev in run_codex(
+        async for ev in run_claude_streaming(
             agent_label="A2",
-            session_id=None,
+            session_id=a2_sid,
+            is_first=a2_is_first_now,
             system_prompt=writer.body,
-            user_msg=_rewrite_task(workspace, session_dir, last_a1_hn, last_review_hn, rewrite_hn, iteration, feedback),
+            user_msg=a2_image_preamble + _rewrite_task(workspace, session_dir, last_a1_hn, last_review_hn, rewrite_hn, iteration, feedback),
             workspace=workspace,
-            session_dir=session_dir,
-            image_paths=image_paths if iteration == 1 else None,
         ):
             yield ev
+        # After the first A2 call this round, subsequent passes resume the session.
+        a2_is_first = False
         yield PhaseEnd(label=f"A2 rewrites pass {iteration}")
 
         if not (session_dir / "handoffs" / f"{rewrite_hn:03d}_A2.json").exists():
@@ -278,6 +289,7 @@ async def run(
         cur.update({
             "workflow": "writer-editor-iter",
             "a1_session_id": a1_sid,
+            "a2_session_id": a2_sid,
             "reviewer_session_id": reviewer_sid,
             "last_handoff_num": next_hn - 1,
             "round": round_num,

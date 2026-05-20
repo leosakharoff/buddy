@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 from typing import AsyncIterator
 
-from ..agents import run_claude_streaming, run_codex, run_moderator
+from ..agents import run_claude_streaming, run_moderator
 from ..events import Done, Event, PhaseEnd, PhaseStart, SystemMsg, Verdict
 from ..library import Persona
 
@@ -135,6 +135,8 @@ async def run(
     state = dict(session_state or {})
     planner_sid = state.get("planner_session_id") or str(uuid.uuid4())
     planner_is_first = "planner_session_id" not in state
+    impl_sid = state.get("impl_session_id") or str(uuid.uuid4())
+    impl_is_first = "impl_session_id" not in state
     reviewer_sid = state.get("reviewer_session_id") or str(uuid.uuid4())
     reviewer_is_first = "reviewer_session_id" not in state
     last_handoff = int(state.get("last_handoff_num", 0))
@@ -190,17 +192,24 @@ async def run(
         # implementer
         impl_hn = next_hn
         next_hn += 1
-        yield PhaseStart(label=f"IMPL ({implementer.name}, codex) — pass {iteration}/{max_iterations}")
-        async for ev in run_codex(
+        impl_image_preamble = ""
+        if image_paths and iteration == 1:
+            lines = ["Attached images (Read each before implementing):"]
+            for p in image_paths:
+                lines.append(f"  - {p}")
+            impl_image_preamble = "\n".join(lines) + "\n\n"
+        impl_is_first_now = impl_is_first and iteration == 1
+        yield PhaseStart(label=f"IMPL ({implementer.name}) — pass {iteration}/{max_iterations}")
+        async for ev in run_claude_streaming(
             agent_label="A2",  # use A2 color for implementer
-            session_id=None,
+            session_id=impl_sid,
+            is_first=impl_is_first_now,
             system_prompt=implementer.body,
-            user_msg=_impl_task(workspace, session_dir, plan_hn, last_review_hn, impl_hn, iteration, feedback),
+            user_msg=impl_image_preamble + _impl_task(workspace, session_dir, plan_hn, last_review_hn, impl_hn, iteration, feedback),
             workspace=workspace,
-            session_dir=session_dir,
-            image_paths=image_paths if iteration == 1 else None,
         ):
             yield ev
+        impl_is_first = False
         yield PhaseEnd(label=f"IMPL pass {iteration}")
 
         if not (session_dir / "handoffs" / f"{impl_hn:03d}_A2.json").exists():
@@ -279,6 +288,7 @@ async def run(
         cur.update({
             "workflow": "code-iter",
             "planner_session_id": planner_sid,
+            "impl_session_id": impl_sid,
             "reviewer_session_id": reviewer_sid,
             "last_handoff_num": next_hn - 1,
             "round": round_num,
