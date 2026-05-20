@@ -33,9 +33,10 @@ agent-loop -w ~/Nextcloud/.../CSP
 
 Each workflow is a Python module in `tui/workflows/`. Pick via F3.
 
-- **writer-editor** — researcher drafts → writer rewrites for voice → researcher factchecks → moderator. One round.
-- **writer-editor-iter** — research → (write → review) × N. The writer always does N passes. Reviewer gives concrete feedback after each pass; the next pass acts on it. Reviewer does NOT short-circuit the loop — set N=3 and you get 3 passes, period. Moderator wraps up. Set N via the F3 picker.
-- **solo** — single agent, single call. Reads workspace, writes draft.md. Fastest path.
+- **writer-editor** — researcher drafts → writer rewrites for voice → researcher factchecks → moderator. One round. Artifact: `sessions/<name>/draft.md`.
+- **writer-editor-iter** — research → (write → review) × N. The writer always does N passes. Reviewer gives concrete feedback after each pass; the next pass acts on it. Set N via the F3 picker. Artifact: `sessions/<name>/draft.md`.
+- **code-iter** — modify workspace files (code, READMEs, configs, anything). Planner reads codebase → (implementer modifies files → reviewer reads `git diff`) × N → moderator. Artifact: the workspace itself (git working tree). Implementer is Codex; planner and reviewer are Claude. Workspace-write sandbox keeps changes to the workspace + session dir.
+- **solo** — single agent, single call. Reads workspace, writes `sessions/<name>/draft.md`. Fastest path.
 
 To add a workflow: drop a `.py` file in `tui/workflows/` exporting `METADATA` and `run`. Update `tui/workflows/__init__.py` to register it. Restart `agent-loop`.
 

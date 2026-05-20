@@ -80,6 +80,8 @@ DEFAULT_PERSONAS = {
     "writer": "writer",
     "reviewer": "reviewer",
     "moderator": "moderator",
+    "planner": "planner-code",
+    "implementer": "implementer",
 }
 
 DEFAULT_CONFIG = {

@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import solo, writer_editor, writer_editor_iter
+from . import code_iter, solo, writer_editor, writer_editor_iter
 
 
 WORKFLOWS: dict[str, dict[str, Any]] = {
     writer_editor.METADATA["name"]: {**writer_editor.METADATA, "run": writer_editor.run},
     writer_editor_iter.METADATA["name"]: {**writer_editor_iter.METADATA, "run": writer_editor_iter.run},
+    code_iter.METADATA["name"]: {**code_iter.METADATA, "run": code_iter.run},
     solo.METADATA["name"]: {**solo.METADATA, "run": solo.run},
 }
 
