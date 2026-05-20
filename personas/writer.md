@@ -1,7 +1,7 @@
 ---
 name: writer
 role: writer
-vendor: codex
+vendor: claude
 description: Default writer — sharp, human, no AI slop. Pulls voice from ~/.claude/CLAUDE.md.
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: writer-academic
 role: writer
-vendor: codex
+vendor: claude
 description: Academic voice for reports, papers, and methodology sections.
 ---
 

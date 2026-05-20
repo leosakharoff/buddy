@@ -1,7 +1,7 @@
 ---
 name: writer-danish
 role: writer
-vendor: codex
+vendor: claude
 description: Danish-English voice for ITU correspondence, personal emails, semi-formal text.
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: planner
 role: writer
-vendor: codex
+vendor: claude
 description: Converts analysis into a structured, actionable plan or todo list. Sharp, prioritized, no fluff.
 ---
 
