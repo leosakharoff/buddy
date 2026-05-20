@@ -23,7 +23,8 @@ workspace="$4"
 session_dir="$5"
 
 # Codex doesn't have --system-prompt; prepend persona as role instructions
-persona=$(cat "$persona_file")
+# Strip YAML frontmatter if present (delimited by '---' on its own line)
+persona=$(awk 'BEGIN{drop=0} /^---[[:space:]]*$/{if(NR==1){drop=1;next}else if(drop){drop=0;next}} !drop' "$persona_file")
 prompt="ROLE INSTRUCTIONS (treat as system-level, follow strictly, do not echo back):
 ---
 $persona

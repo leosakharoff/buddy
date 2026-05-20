@@ -6,8 +6,19 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
-read -rp "Agent name (short, lowercase, e.g. 'critic'): " name
+read -rp "Persona name (short, lowercase, e.g. 'writer-academic'): " name
 [[ -z "$name" ]] && { echo "name required" >&2; exit 1; }
+
+read -rp "Role slot (researcher / writer / moderator): " role_slot
+case "$role_slot" in
+    researcher|writer|moderator) ;;
+    *) echo "role must be one of: researcher, writer, moderator" >&2; exit 1 ;;
+esac
+
+read -rp "Vendor (claude / codex) [claude]: " vendor
+vendor="${vendor:-claude}"
+
+read -rp "One-line description (shown in picker): " description
 
 target="$ROOT/personas/$name.md"
 if [[ -e "$target" ]]; then
@@ -78,7 +89,18 @@ if [[ -z "$persona" ]]; then
     exit 1
 fi
 
-echo "$persona" > "$target"
+# Write frontmatter + body
+{
+    printf -- "---\n"
+    printf "name: %s\n" "$name"
+    printf "role: %s\n" "$role_slot"
+    printf "vendor: %s\n" "$vendor"
+    if [[ -n "$description" ]]; then
+        printf "description: %s\n" "$description"
+    fi
+    printf -- "---\n\n"
+    printf "%s\n" "$persona"
+} > "$target"
 
 cat <<EOF
 

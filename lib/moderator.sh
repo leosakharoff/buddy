@@ -21,7 +21,7 @@ for f in $(ls "$handoffs_dir"/*.json | sort); do
     summary+=$'\n---\n'"$(basename "$f"):"$'\n'"$(cat "$f")"
 done
 
-PERSONA=$(cat "$root/personas/moderator.md")
+PERSONA=$(awk 'BEGIN{drop=0} /^---[[:space:]]*$/{if(NR==1){drop=1;next}else if(drop){drop=0;next}} !drop' "$root/personas/moderator.md")
 
 cd /tmp
 verdict=$(claude -p \

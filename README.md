@@ -4,18 +4,60 @@ Two-agent writing system. A1 (Claude Opus) owns substance and facts. A2 (Codex) 
 
 The "app" is the folder structure. Adding an agent = drop a file in `personas/`. Starting a task = `./run.sh "do X"`. Inspecting a run = open `sessions/<name>/`.
 
-## Quick start
+## Quick start — TUI (recommended)
+
+```bash
+cd ~/path/to/your/project
+agent-loop
+```
+
+A Textual TUI opens. Type your brief in the multi-line input at the bottom, **Ctrl+S** to send, watch the agents work.
+
+**Keys:**
+- **Ctrl+S** — send brief / feedback
+- **F2** — pick personas per role (filtered to what the current workflow needs)
+- **F3** — pick workflow + iteration count
+- **Ctrl+V** — paste; auto-detects image vs text from the clipboard
+- **/img /abs/path.png** on a line — attach image to next submit
+- **/accept** — finalize the current session (next submit starts fresh)
+- **/new** — abandon current session and start fresh
+- **Esc / Ctrl+Q** — quit
+
+Pass an explicit workspace from anywhere:
+
+```bash
+agent-loop -w ~/Nextcloud/.../CSP
+```
+
+## Workflows
+
+Each workflow is a Python module in `tui/workflows/`. Pick via F3.
+
+- **writer-editor** — researcher drafts → writer rewrites for voice → researcher factchecks → moderator. One round.
+- **writer-editor-iter** — research → (write → review) × N. Reviewer decides approve / request_changes per iteration. Loops up to N (default 3) iterations, then moderator.
+- **solo** — single agent, single call. Reads workspace, writes draft.md. Fastest path.
+
+To add a workflow: drop a `.py` file in `tui/workflows/` exporting `METADATA` and `run`. Update `tui/workflows/__init__.py` to register it. Restart `agent-loop`.
+
+## Session continuity
+
+After a round completes, the session **stays open**. The input bar accepts feedback for another iteration on the same draft — agents resume their sessions (`--resume` / `codex exec resume`) with your feedback prepended to the task. Loop indefinitely.
+
+- Type feedback + Ctrl+S → another round with the agents you have selected.
+- `/accept` → finalize, free the session. Next submit starts fresh.
+- `/new` → abandon, start fresh on next submit.
+
+State persists in `sessions/<name>/state.json` between rounds. Inspect any round's handoffs in `sessions/<name>/handoffs/NNN_*.json` — numbering continues across rounds (001, 002, ... 011, 012, ...).
+
+## Quick start — headless (cron / scripts)
 
 ```bash
 # from the project you're working in
 cd ~/Nextcloud/.../Computer\ Systems\ Performance
-~/Dev/agent-loop/run.sh "draft a 2-paragraph intro for project 1, framing CMP partitioning as a memory-hierarchy problem"
+~/Dev/agent-loop/run.sh "draft a 2-paragraph intro for project 1"
 
-# or pass workspace explicitly from anywhere
-~/Dev/agent-loop/run.sh -w ~/Nextcloud/.../CSP "draft project 1 intro"
-
-# brief from a file
-./run.sh -w ~/path/to/project -f my_brief.md
+# or explicitly
+~/Dev/agent-loop/run.sh -w ~/Nextcloud/.../CSP -f my_brief.md
 ```
 
 Open `sessions/<timestamp>_<slug>/draft.md` when it's done.
@@ -37,7 +79,7 @@ personas/        one .md per agent = its system prompt
   writer.md      A2 (Codex)
   moderator.md   the watcher
 
-sessions/        one dir per work session
+sessions/        one dir per work session  (gitignored)
   <ts>_<slug>/
     brief.md         what you asked for
     draft.md         the shared working document
@@ -45,15 +87,32 @@ sessions/        one dir per work session
     transcript.md    human-readable log
     state.json       session ids, round, status, verdict
 
-lib/             bash helpers
+tui/             Python TUI (Textual)
+  app.py             Textual app + UI
+  orchestrator.py    state machine, one round
+  agents.py          async subprocess wrappers, streaming
+  __main__.py        entry point
+
+lib/             bash helpers (used by headless mode)
   run-claude.sh    wraps `claude -p --session-id / --resume`
   run-codex.sh     wraps `codex exec` / `codex exec resume`
-  moderator.sh    Opus reads handoffs → CONTINUE / CONVERGED / STUCK
-  notify.sh       notify-send + tts-speak
+  moderator.sh     Opus reads handoffs → CONTINUE / CONVERGED / STUCK
+  notify.sh        notify-send + tts-speak
 
+bin/agent-loop       launcher (activates venv + runs python -m tui)
 persona-builder.sh   interactive interview → personas/<name>.md
-run.sh               main entrypoint (one round, v0)
+run.sh               headless entrypoint (one round, v0)
 ```
+
+## Installation
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install textual rich
+ln -s "$PWD/bin/agent-loop" ~/.local/bin/agent-loop
+```
+
+`~/.local/bin` should be on your PATH.
 
 ## How one round works
 

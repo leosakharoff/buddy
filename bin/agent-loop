@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# agent-loop launcher. Activates venv and runs the TUI.
+# Usage:
+#   agent-loop                          # workspace = $PWD
+#   agent-loop -w /path/to/project      # explicit workspace
+set -euo pipefail
+
+# Resolve the agent-loop project dir even when invoked via symlink
+SRC="${BASH_SOURCE[0]}"
+while [[ -L "$SRC" ]]; do
+    LINK_DIR="$(cd "$(dirname "$SRC")" && pwd)"
+    SRC="$(readlink "$SRC")"
+    [[ "$SRC" != /* ]] && SRC="$LINK_DIR/$SRC"
+done
+PROJECT_DIR="$(cd "$(dirname "$SRC")/.." && pwd)"
+
+VENV_PY="$PROJECT_DIR/.venv/bin/python"
+if [[ ! -x "$VENV_PY" ]]; then
+    echo "venv missing at $PROJECT_DIR/.venv — recreate with:" >&2
+    echo "  python3 -m venv $PROJECT_DIR/.venv && $PROJECT_DIR/.venv/bin/pip install textual rich" >&2
+    exit 1
+fi
+
+# Run from the user's current directory so workspace default stays as $PWD.
+# PYTHONPATH lets the venv python find the tui/ package without us cd'ing.
+exec env PYTHONPATH="$PROJECT_DIR" "$VENV_PY" -m tui "$@"

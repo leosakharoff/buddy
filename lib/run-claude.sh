@@ -21,7 +21,8 @@ workspace="$5"
 MODEL="${CLAUDE_MODEL:-claude-opus-4-7}"
 BUDGET="${CLAUDE_BUDGET:-2.00}"
 
-sys=$(cat "$persona_file")
+# Strip YAML frontmatter if present (delimited by '---' on its own line)
+sys=$(awk 'BEGIN{drop=0} /^---[[:space:]]*$/{if(NR==1){drop=1;next}else if(drop){drop=0;next}} !drop' "$persona_file")
 
 args=(
     -p
